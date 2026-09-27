@@ -1,0 +1,15 @@
+src/_build
+grammar.html
+src/generated_parser.ml
+src/config.ml
+**/*.native
+skeleton
+src/.vscode/
+.vscode/
+Makefile.config
+_build/
+.test-results/
+ecomp
+ecomp-run
+ecomp-report
+*.install
