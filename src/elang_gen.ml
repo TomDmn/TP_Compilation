@@ -44,8 +44,21 @@ let rec make_eexpr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : expr 
   let res =
     match a with
     | Node(t, [e1; e2]) when tag_is_binop t ->
-         Error (Printf.sprintf "Unacceptable ast in make_eexpr_of_ast %s"
-                        (string_of_ast a))
+      begin match make_eexpr_of_ast typ_var e1, make_eexpr_of_ast typ_var e2 with
+      | OK gauche, OK droite ->  
+        OK (Ebinop(binop_of_tag t, gauche, droite))
+      |Error msg, _ | _, Error msg ->
+        Error msg
+      end
+    | Node(t, [e]) when t==Tneg ->
+      begin match make_eexpr_of_ast typ_var e with
+      | OK elt ->  
+        OK (Eunop(Eneg, elt))
+      |Error msg ->
+        Error msg
+      end
+    | t e when t==IntLeaf ->
+      Eint(typ_var e)
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_eexpr_of_ast %s"
                     (string_of_ast a))
   in

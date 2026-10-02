@@ -43,18 +43,57 @@ let empty_nfa =
 (* Concatenation of NFAs.*)
 let cat_nfa n1 n2 =
    (* TODO *)
-   empty_nfa
+  {
+    nfa_states = n1.nfa_states @ n2.nfa_states;
+    nfa_initial = n1.nfa_initial;
+    nfa_final = n2.nfa_final;
+    nfa_step = fun q ->
+      let transitions = n1.nfa_step q @ n2.nfa_step q in
+      let epsilons =
+        if List.exists (fun (qf, _) -> qf = q) n1.nfa_final then
+          List.map (fun qi -> (None, qi)) n2.nfa_initial
+        else
+          []
+      in
+      transitions @ epsilons;
+  }
 
 (* Alternation of NFAs *)
 let alt_nfa n1 n2 =
-   (* TODO *)
-   empty_nfa
+  {
+    nfa_states = n1.nfa_states @ n2.nfa_states;
+    nfa_initial = n1.nfa_initial @ n2.nfa_initial;
+    nfa_final = n1.nfa_final @ n2.nfa_final;
+    nfa_step = fun q ->
+      n1.nfa_step q @ n2.nfa_step q;
+  }
 
 (* Repetition of NFAs*)
 (* t is of type [string -> token option]*)
 let star_nfa n t =
-   (* TODO *)
-   empty_nfa
+  let final_states =
+    List.map (fun (q, _) -> q) n.nfa_final
+  in
+  {
+    nfa_states = n.nfa_states;
+    nfa_initial = n.nfa_initial;
+    nfa_final = List.map (fun q -> (q, t)) final_states;
+    nfa_step = fun q ->
+      let transitions = n.nfa_step q in
+      let to_finals =
+        if List.mem q n.nfa_initial then
+          List.map (fun qf -> (None, qf)) final_states
+        else
+          []
+      in
+      let to_initials =
+        if List.mem q final_states then
+          List.map (fun qi -> (None, qi)) n.nfa_initial
+        else
+          []
+      in
+      transitions @ to_finals @ to_initials
+  }
 
 
 (* [nfa_of_regexp r freshstate t] constructs an NFA that recognizes the same
@@ -75,7 +114,19 @@ let rec nfa_of_regexp r freshstate t =
                 nfa_step = fun q -> if q = freshstate then [(Some c, freshstate + 1)] else []
               }, freshstate + 2
    (* TODO *)
-   | _ -> empty_nfa, freshstate
+   | Cat (r1, r2) ->
+    let n1, next = nfa_of_regexp r1 freshstate t in
+    let n2, next = nfa_of_regexp r2 next t in
+    (cat_nfa n1 n2, next)
+
+   | Alt (r1, r2) ->
+    let n1, next = nfa_of_regexp r1 freshstate t in
+    let n2, next = nfa_of_regexp r2 next t in
+    (alt_nfa n1 n2, next)
+
+   | Star r1 ->
+    let n, next = nfa_of_regexp r1 freshstate t in
+    (star_nfa n t, next)
 
 (* Deterministic Finite Automaton (DFA) *)
 
@@ -116,21 +167,34 @@ let epsilon_closure (n: nfa) (s: nfa_state) : Set.t =
      only epsilon transitions. *)
   let rec traversal (visited: Set.t) (s: nfa_state) : Set.t =
          (* TODO *)
-         visited
+         if Set.mem s visited then visited
+          else
+            let visited = Set.add s visited in
+            let epsilon_targets =
+              n.nfa_step s
+                |> List.filter_map (fun (transition, target) ->
+                  match transition with
+                    | None -> Some target
+                    | Some _ -> None)
+            in
+            List.fold_left traversal visited epsilon_targets
   in
   traversal Set.empty s
-
 (* [epsilon_closure_set n ls] computes the union of the epsilon closures of all
    NFA states in [ls]. *)
 let epsilon_closure_set (n: nfa) (ls: Set.t) : Set.t =
    (* TODO *)
-   ls
+  Set.fold
+    (fun state acc -> Set.union acc (epsilon_closure n state))
+    ls
+    Set.empty
+
 
 (* [dfa_initial_state n] computes the initial state of the determinized
    automaton. *)
 let dfa_initial_state (n: nfa) : dfa_state =
    (* TODO *)
-   Set.empty
+   epsilon_closure_set n (Set.of_list n.nfa_initial)
 
 (* Construction of the DFA automaton transition table.*)
 
@@ -187,7 +251,16 @@ let rec build_dfa_table (table: (dfa_state, (char * dfa_state) list) Hashtbl.t)
      * from the NFA transitions as described previously*)
     let transitions : (char * dfa_state) list =
          (* TODO *)
-         []
+         (* On récupère les transitions de chaque états de ds*)
+              Set.fold
+      (fun q acc -> n.nfa_step q @ acc)
+      ds
+      []
+     |> assoc_throw_none
+     |> assoc_distribute_key
+     |> assoc_merge_vals
+     |> List.map (fun (c, states) ->
+          (c, epsilon_closure_set n states))
       in
     Hashtbl.replace table ds transitions;
     List.iter (build_dfa_table table n) (List.map snd transitions)
@@ -222,14 +295,46 @@ let priority t =
    [None] if the [l] list is empty.*)
 let min_priority (l: token list) : token option =
    (* TODO *)
-   None
+   match l with
+  | [] -> None
+  | a :: r ->
+      Some (
+        List.fold_left
+          (fun best token ->
+            if priority token < priority best then token else best)
+          a r
+      )
 
 (* [dfa_final_states n dfa_states] returns the list of final DFA states,
    accompanied by the token they recognize.*)
 let dfa_final_states (n: nfa) (dfa_states: dfa_state list) :
   (dfa_state * (string -> token option)) list  =
    (* TODO *)
-   []
+   List.filter_map
+    (fun q ->
+      (* q est un état DFA, donc un ensemble d'états NFA.
+         On garde les états finaux NFA qui appartiennent à q. *)
+      let accepting =
+        List.filter
+          (fun (nfa_q, _) -> Set.mem nfa_q q)
+          n.nfa_final
+      in
+
+      match accepting with
+      | [] ->
+          (* Aucun état final NFA dans q : q n'est pas final. *)
+          None
+
+      | _ ->
+          (* q contient au moins un état final NFA :
+             on crée sa fonction de reconnaissance du token. *)
+          let token_of_string s =
+            accepting
+            |> List.filter_map (fun (_, make_token) -> make_token s)
+            |> min_priority
+          in
+          Some (q, token_of_string))
+    dfa_states  
 
 (* Construction of the DFA transition relationship.*)
 
@@ -238,7 +343,8 @@ let dfa_final_states (n: nfa) (dfa_states: dfa_state list) :
 let make_dfa_step (table: (dfa_state, (char * dfa_state) list) Hashtbl.t) =
   fun (q: dfa_state) (a: char) ->
    (* TODO *)
-   None
+   let l =Hashtbl.find table q in 
+   List.find_opt (fun (x, _) -> x = a) l |> Option.map snd
 
 (* Finally, we assemble all these pieces to build the automaton. The
    function [dfa_of_nfa n] is provided. *)
@@ -306,7 +412,24 @@ let tokenize_one (d : dfa) (w: char list) : lexer_result * char list =
       (current_token: char list) (last_accepted: lexer_result * char list)
     : lexer_result * char list =
          (* TODO *)
-         last_accepted
+         (* Mémoriser une reconnaissance si q est final. *)
+    let last_accepted =
+      match List.find_opt (fun (q', _) -> q = q') d.dfa_final with
+      | None -> last_accepted
+      | Some (_, recognize_token) ->
+          match recognize_token
+                  (string_of_char_list (List.rev current_token)) with
+          | Some token -> (LRtoken token, w)
+          | None -> (LRskip, w)
+    in
+
+    match w with
+    | [] -> last_accepted
+    | c :: rest ->
+        match d.dfa_step q c with
+        | None -> last_accepted
+        | Some q' ->
+            recognize q' rest (c :: current_token) last_accepted 
   in
   recognize d.dfa_initial w [] (LRerror, w)
 

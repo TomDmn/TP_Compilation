@@ -59,3 +59,4 @@ test: check-tests
 		BUILD_ROOT=$(CURDIR) \
 		OUTPUT_DIR="$(TEST_OUTPUT_DIR)" \
 		SUITE="$(SUITE)"
+

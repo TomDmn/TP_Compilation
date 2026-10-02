@@ -13,7 +13,8 @@ rule token = parse
   | [' ' '\t' '\r'] { token lexbuf }
   | '\n' { Lexing.new_line lexbuf; token lexbuf }
   | ("0x" ['0'-'9''a'-'f''A'-'F']+) as i { SYM_INTEGER (int_of_string i) }
-  | ['0'-'9']+ as i { SYM_INTEGER (int_of_string i) }
+  | ['0'-'9']+ as i { Printf.eprintf "Nombre reconnu : %S\n%!" i;
+    SYM_INTEGER (int_of_string i) }
   | '+' { SYM_PLUS }
   | "->" { SYM_ARROW }
   | "&&" { SYM_BOOL_AND }
