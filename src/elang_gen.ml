@@ -57,8 +57,10 @@ let rec make_eexpr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : expr 
       |Error msg ->
         Error msg
       end
-    | IntLeaf e->
-      OK Eint(typ_var e)
+    | IntLeaf i->
+      OK (Eint(i))
+    | StringLeaf c ->
+      OK (Evar c)
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_eexpr_of_ast %s"
                     (string_of_ast a))
   in
