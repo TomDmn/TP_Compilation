@@ -72,7 +72,27 @@ let rec make_eexpr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : expr 
 let rec make_einstr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : instr res =
   let res =
     match a with
-    (* TODO *)
+    | Node(Treturn, [e]) ->
+      make_eexpr_of_ast typ_var e >>= fun e' ->
+        OK (Ireturn e')
+    | Node(Tprint, [e]) -> 
+      make_eexpr_of_ast typ_var e >>= fun e' ->
+        OK (Iprint e')
+    | Node(Tassign, [Node(Tassignvar, [StringLeaf x]); e]) ->
+      make_eexpr_of_ast typ_var e >>= fun e' ->
+        OK (Iassign (x, e'))
+    | Node(Tblock, liste) ->
+      list_map_res(make_einstr_of_ast typ_var) liste >>= fun instrs ->
+        OK (Iblock instrs)
+    | Node(Twhile, [c; i]) ->
+      make_eexpr_of_ast typ_var c >>= fun c' ->
+        make_einstr_of_ast typ_var i >>= fun i' ->
+          OK (Iwhile (c',i'))
+    | Node(Tif, [c; bloc_then; bloc_else]) ->
+      make_eexpr_of_ast typ_var c >>= fun c' ->
+        make_einstr_of_ast typ_var bloc_then >>= fun bloc_then' ->
+          make_einstr_of_ast typ_var bloc_else >>= fun bloc_else' ->
+            OK (Iif (c',bloc_then',bloc_else'))
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_einstr_of_ast %s"
                     (string_of_ast a))
   in
