@@ -93,6 +93,7 @@ let rec make_einstr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : inst
         make_einstr_of_ast typ_var bloc_then >>= fun bloc_then' ->
           make_einstr_of_ast typ_var bloc_else >>= fun bloc_else' ->
             OK (Iif (c',bloc_then',bloc_else'))
+    | NullLeaf -> OK (Iblock [])
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_einstr_of_ast %s"
                     (string_of_ast a))
   in
