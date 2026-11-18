@@ -8,12 +8,23 @@ let binop_bool_to_int f x y = if f x y then 1 else 0
    and [y].*)
 let eval_binop (b: binop) : int -> int -> int =
   match b with
-   | _ -> fun x y -> 0
+  | Eadd -> fun x y -> x+y
+  | Emul -> fun x y -> x*y
+  | Emod -> fun x y -> x mod y
+  | Exor -> fun x y -> x lxor y 
+  | Ediv -> fun x y -> x/y
+  | Esub -> fun x y -> x-y
+  | Eclt -> fun x y -> binop_bool_to_int (<) x y
+  | Ecle -> fun x y -> binop_bool_to_int (<=) x y
+  | Ecgt -> fun x y -> binop_bool_to_int (>) x y
+  | Ecge -> fun x y -> binop_bool_to_int (>=) x y
+  | Eceq -> fun x y -> binop_bool_to_int (=) x y
+  | Ecne -> fun x y -> binop_bool_to_int (!=) x y
 
 (* [eval_unop u x] evaluates the unary operation [u] on the argument [x].*)
 let eval_unop (u: unop) : int -> int =
   match u with
-   | _ -> fun x -> 0
+  | Eneg -> fun x -> binop_bool_to_int (<) x 0
 
 (* [eval_eexpr st e] evaluates the expression [e] in state [st]. Returns a
    error if necessary.*)
