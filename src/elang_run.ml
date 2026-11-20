@@ -19,17 +19,32 @@ let eval_binop (b: binop) : int -> int -> int =
   | Ecgt -> fun x y -> binop_bool_to_int (>) x y
   | Ecge -> fun x y -> binop_bool_to_int (>=) x y
   | Eceq -> fun x y -> binop_bool_to_int (=) x y
-  | Ecne -> fun x y -> binop_bool_to_int (!=) x y
+  | Ecne -> fun x y -> binop_bool_to_int (<>) x y
 
 (* [eval_unop u x] evaluates the unary operation [u] on the argument [x].*)
 let eval_unop (u: unop) : int -> int =
   match u with
-  | Eneg -> fun x -> binop_bool_to_int (<) x 0
+  | Eneg -> fun x -> -x
 
 (* [eval_eexpr st e] evaluates the expression [e] in state [st]. Returns a
    error if necessary.*)
 let rec eval_eexpr st (e : expr) : int res =
-   Error "eval_eexpr not implemented yet."
+   match e with
+  | Eint i -> OK (i)
+  | Evar x ->
+  begin match Hashtbl.find_opt st.env x with
+  | Some v -> OK (v)
+  | None -> Error (Printf.sprintf "Variable %s non définie" x)
+  end
+  | Ebinop (b, e1, e2) ->
+  eval_eexpr st e1 >>= fun v1 ->
+  eval_eexpr st e2 >>= fun v2 ->
+  if (b = Ediv || b = Emod) && v2 = 0
+  then Error "Division par zéro"
+  else OK (eval_binop b v1 v2)
+  | Eunop (u, e1) -> 
+   eval_eexpr st e1 >>= fun v1 ->
+      OK (eval_unop u v1)
 
 (* [eval_einstr oc st ins] evaluates instruction [ins] starting from state [st].
 
@@ -45,6 +60,7 @@ let rec eval_eexpr st (e : expr) : int res =
    - [st'] is the updated state.*)
 let rec eval_einstr oc (st: int state) (ins: instr) :
   (int option * int state) res =
+  
    Error "eval_einstr not implemented yet."
 
 (* [eval_efun oc st f fname vargs] evaluates the function [f] (whose name is
