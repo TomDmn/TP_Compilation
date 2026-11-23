@@ -60,8 +60,40 @@ let rec eval_eexpr st (e : expr) : int res =
    - [st'] is the updated state.*)
 let rec eval_einstr oc (st: int state) (ins: instr) :
   (int option * int state) res =
-  
-   Error "eval_einstr not implemented yet."
+  match ins with
+  | Iassign (x, e) ->
+    eval_eexpr st e >>= fun v ->
+    Hashtbl.replace st.env x v;
+    OK (None, st)
+  | Iprint e -> 
+   eval_eexpr st e >>= fun v ->
+      Format.fprintf oc "%d\n" v;
+      OK (None, st)
+  | Ireturn e -> 
+   eval_eexpr st e >>= fun v ->
+      OK(Some v, st)
+  | Iif (c, i_then, i_else) -> 
+   eval_eexpr st c >>= fun v ->
+      if v = 0 then 
+         eval_einstr oc st i_else
+   else 
+      eval_einstr oc st i_then
+   | Iwhile (c, body) ->
+      eval_eexpr st c >>= fun v ->
+         if v = 0 then 
+            OK(None, st)
+      else eval_einstr oc st body >>= fun (ret, st') ->
+         begin match ret with 
+         |Some r -> OK (Some r, st')
+         | None -> eval_einstr oc st' ins
+      end
+   | Iblock [] -> OK(None, st)
+   | Iblock (i :: rest) ->
+    eval_einstr oc st i >>= fun (ret, st') ->
+    begin match ret with
+    | Some _ -> OK (ret, st')
+    | None -> eval_einstr oc st (Iblock rest)
+    end
 
 (* [eval_efun oc st f fname vargs] evaluates the function [f] (whose name is
    [fname]) starting from the state [st], with the arguments [vargs].
