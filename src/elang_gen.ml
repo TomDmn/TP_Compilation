@@ -60,7 +60,9 @@ let rec make_eexpr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : expr 
     | IntLeaf i->
       OK (Eint(i))
     | StringLeaf c ->
+      if (Hashtbl.mem typ_var c) then
       OK (Evar c)
+      else Error ("Variable non défini")
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_eexpr_of_ast %s"
                     (string_of_ast a))
   in
@@ -80,6 +82,7 @@ let rec make_einstr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : inst
         OK (Iprint e')
     | Node(Tassign, [Node(Tassignvar, [StringLeaf x]); e]) ->
       make_eexpr_of_ast typ_var e >>= fun e' ->
+        Hashtbl.replace typ_var x ();
         OK (Iassign (x, e'))
     | Node(Tblock, liste) ->
       list_map_res(make_einstr_of_ast typ_var) liste >>= fun instrs ->
@@ -114,6 +117,7 @@ let make_fundef_of_ast (a: tree) : (string * efun) res =
   | Node (Tfundef, [ Node(Tfunname, [StringLeaf fname]) ; Node (Tfunargs, fargs); Node(Tfunbody, body) ]) ->
   list_map_res make_ident fargs >>= fun fargs ->
   let typ_var = Hashtbl.create 17 in
+  List.iter (fun a -> Hashtbl.replace typ_var a ()) fargs;
   list_map_res(make_einstr_of_ast typ_var) body >>= fun body' ->
   OK (fname, { funargs = fargs; funbody = Iblock(body') })
   | _ ->

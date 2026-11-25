@@ -92,7 +92,7 @@ let rec eval_einstr oc (st: int state) (ins: instr) :
     eval_einstr oc st i >>= fun (ret, st') ->
     begin match ret with
     | Some _ -> OK (ret, st')
-    | None -> eval_einstr oc st (Iblock rest)
+    | None -> eval_einstr oc st' (Iblock rest)
     end
 
 (* [eval_efun oc st f fname vargs] evaluates the function [f] (whose name is
