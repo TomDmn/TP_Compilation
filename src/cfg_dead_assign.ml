@@ -13,10 +13,17 @@ module Set = Collections.StringSet
    new function, and [c] indicates whether any progress was made. *)
 let dead_assign_elimination_fun ({ cfgfunbody; _ } as f: cfg_fun) =
   let changed = ref false in
+  let lives = live_cfg_fun f in
   let cfgfunbody =
     Collections.hashtbl_map (fun (n: int) (m: cfg_node) ->
         match m with
-           (* TODO *)
+        |Cassign(x,_,s)-> let live_m = live_after_node cfgfunbody n lives in
+        if Set.mem x live_m then
+          m             
+        else begin
+          changed := true;   
+          Cnop(s)             
+        end
         | _ -> m
       ) cfgfunbody in
   ({ f with cfgfunbody }, !changed )
@@ -25,8 +32,9 @@ let dead_assign_elimination_fun ({ cfgfunbody; _ } as f: cfg_fun) =
    in particular on the test file [basic/useless_assigns.e].*)
 let rec iter_dead_assign_elimination_fun f =
   let f, c = dead_assign_elimination_fun f in
-   (* TODO *)
-   f
+   if c then
+    iter_dead_assign_elimination_fun f
+   else f
 
 let dead_assign_elimination_gdef = function
     Gfun f -> Gfun (iter_dead_assign_elimination_fun f)
