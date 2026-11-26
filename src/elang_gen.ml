@@ -62,7 +62,7 @@ let rec make_eexpr_of_ast (typ_var : (string, unit) Hashtbl.t) (a: tree) : expr 
     | StringLeaf c ->
       if (Hashtbl.mem typ_var c) then
       OK (Evar c)
-      else Error ("Variable non défini")
+      else Error (Printf.sprintf "Variable %s non définie" c)
     | _ -> Error (Printf.sprintf "Unacceptable ast in make_eexpr_of_ast %s"
                     (string_of_ast a))
   in
