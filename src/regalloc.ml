@@ -75,8 +75,8 @@ let regalloc_on_stack_fun (f: linear_fun) : ((reg, loc) Hashtbl.t * int)=
 *)
 
 let add_interf (rig : (reg, Set.t) Hashtbl.t) (x: reg) (y: reg) : unit =
-    (* TODO *)
-    ()
+    Collections.hashtbl_modify_default Set.empty x (fun x_neig -> Set.add y x_neig) rig;
+    Collections.hashtbl_modify_default Set.empty y (fun y_neig -> Set.add x y_neig) rig
 
 
 (* [make_interf_live rig live] adds edges in the interference graph
@@ -85,8 +85,11 @@ let add_interf (rig : (reg, Set.t) Hashtbl.t) (x: reg) (y: reg) : unit =
 let make_interf_live
     (rig: (reg, Set.t) Hashtbl.t)
     (live : (int, Set.t) Hashtbl.t) : unit =
-    (* TODO *)
-   ()
+    Hashtbl.iter (fun _ s -> 
+      Set.iter ( fun rs -> 
+         Set.iter ( fun rd -> add_interf rig rs rd ) (Set.remove rs s)
+         ) s
+      ) live
 
 (* [build_interference_graph live_out] uses the functions written above to
    construct the interference graph from the variables live at the exit of
@@ -114,9 +117,13 @@ let build_interference_graph (live_out : (int, Set.t) Hashtbl.t) code : (reg, Se
 (* [remove_from_rig rig v] removes vertex [v] from the interference graph
    [rig].*)
 let remove_from_rig (rig : (reg, Set.t) Hashtbl.t)  (v: reg) : unit =
-   (* TODO *)
-   ()
-
+   let v_neig = match Hashtbl.find_opt rig v with 
+   |Some s -> s
+   |None -> Set.empty
+   in
+   Set.iter (fun r -> 
+      Collections.hashtbl_modify_default Set.empty r (fun r_neig -> Set.remove v r_neig) rig) v_neig;
+   Hashtbl.remove rig v
 
 (* Type representing the different decisions that can be taken by
    the register allocator.
@@ -153,8 +160,11 @@ type regalloc_decision =
    [rig] having strictly fewer than [n] neighbors. It returns [None] if no
    vertex satisfies this condition. *)
 let pick_node_with_fewer_than_n_neighbors (rig : (reg, Set.t) Hashtbl.t) (n: int) : reg option =
-   (* TODO *)
-   None
+   Hashtbl.fold (fun r voisins acc -> 
+      match acc with
+      | Some _ -> acc
+      |None -> if Set.cardinal voisins < n then Some r else None
+      ) rig None
 
 (* When the previous function fails (i.e. no vertex has fewer than [n]
    neighbors), we choose a pseudo-register to evict.
@@ -165,15 +175,26 @@ let pick_node_with_fewer_than_n_neighbors (rig : (reg, Set.t) Hashtbl.t) (n: int
    [pick_spilling_candidate rig] therefore returns the pseudo-register [r] with
    the most neighbors in [rig], or [None] if [rig] is empty. *)
 let pick_spilling_candidate (rig : (reg, Set.t) Hashtbl.t)  : reg option =
-   (* TODO *)
-   None
+    let res =Hashtbl.fold (fun r voisins acc ->
+      match acc with 
+      |Some (_,n) -> if Set.cardinal voisins < n then acc else Some (r, Set.cardinal voisins)
+      |None -> Some (r, Set.cardinal voisins)
+      ) rig None in
+      match res with 
+      |None -> None
+      |Some (r,_) -> Some r
 
 (* [make_stack rig stack ncolors] constructs the stack according to the
    algorithm presented in the register-allocation lecture (slide 26 on
    Edunao). *)
 let rec make_stack (rig : (reg, Set.t) Hashtbl.t)  (stack : regalloc_decision list) (ncolors: int) : regalloc_decision list =
-   (* TODO *)
-   stack
+   let r = pick_node_with_fewer_than_n_neighbors rig ncolors in
+   match r with 
+   |Some r -> remove_from_rig rig r; make_stack rig (NoSpill r :: stack) ncolors
+   |None -> let r_s = pick_spilling_candidate rig in 
+   match r_s with 
+   |Some r_s -> remove_from_rig rig r_s; make_stack rig (Spill r_s::stack) ncolors
+   |None -> stack
 
 (* Now that we have a stack of [regalloc_decision], it's time to
    color the graph, i.e. associate a color (a physical register number) with
@@ -209,8 +230,23 @@ let allocate (allocation: (reg, loc) Hashtbl.t) (rig: (reg, Set.t) Hashtbl.t)
     (all_colors: Set.t)
     (next_stack_slot: int) (decision: regalloc_decision)
   : int =
-   (* TODO *)
-   next_stack_slot
+   match decision with 
+   |Spill r -> Hashtbl.replace allocation r (Stk next_stack_slot); next_stack_slot - 1
+   |NoSpill r ->
+      let r_neig = match Hashtbl.find_opt rig r with 
+      |Some r_neig -> r_neig
+      |None -> Set.empty 
+      in 
+      let forbid = Set.fold (fun v acc -> 
+         match Hashtbl.find_opt allocation v with 
+         |Some (Reg c) -> Set.add c acc
+         |_ -> acc
+         ) r_neig Set.empty in
+      let free = Set.diff all_colors forbid in 
+      match Set.min_elt_opt free with
+      | Some c -> Hashtbl.replace allocation r (Reg c); next_stack_slot
+      |None -> Hashtbl.replace allocation r (Stk next_stack_slot); next_stack_slot - 1
+
 
 (* [regalloc_fun f live_out all_colors] performs register allocation for
    the [f] function.
